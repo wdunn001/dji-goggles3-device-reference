@@ -728,9 +728,9 @@ python duml_dial.py once 00 bc 2a 00 51 40
 python duml_dial.py once 01 1b 2a 07 64 40
 ```
 
-If `duml_dial` reports the device unreachable, call
-`usb0link.Link(iface=4)` directly (a pyusb-first probe can poison the
-libusb0 claim), clear halt / reseat the cable, or power-cycle (§11).
+On Windows, `duml_dial` opens via `usb0link` first (Assistant’s libusb0
+filter). If it still reports unreachable, clear halt / reseat the cable,
+or power-cycle (§11).
 
 On-device (ADB already up), the same DUML bus is also reachable as abstract
 sockets `@/duss/mb/0xNNNN`.
