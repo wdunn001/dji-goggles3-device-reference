@@ -79,6 +79,15 @@ def build(sender, receiver, cmd_set, cmd_id, payload, seq=0, attr=0x21):
 
 
 def open_link():
+    # On Windows, Assistant's libusb0 filter owns MI_03–MI_07. A failed
+    # pyusb/libusb-1.0 claim can poison that filter node, so try usb0link first.
+    if sys.platform == "win32":
+        import usb0link
+
+        link = usb0link.open_link(IFACE)
+        if link is not None:
+            return link
+
     dev = usb.core.find(idVendor=0x2CA3, idProduct=0x0020)
     if dev is not None:
         try:
@@ -90,16 +99,16 @@ def open_link():
             usb.util.claim_interface(dev, IFACE)
             return dev
         except usb.core.USBError:
-            # Enumeration sees it, opening does not: DJI Assistant 2 has put the
-            # libusb-win32 filter driver on these interfaces, and libusb-1.0
-            # cannot open a device behind that driver.
             pass
-    import usb0link
 
-    link = usb0link.open_link(IFACE)
-    if link is None:
-        raise SystemExit("Goggles 3 (2ca3:0020) not reachable on either USB stack")
-    return link
+    if sys.platform != "win32":
+        import usb0link
+
+        link = usb0link.open_link(IFACE)
+        if link is not None:
+            return link
+
+    raise SystemExit("Goggles 3 (2ca3:0020) not reachable on either USB stack")
 
 
 def drain(dev, ms):
