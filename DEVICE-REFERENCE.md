@@ -1,7 +1,7 @@
 # DJI Goggles 3 — device reference
 
-Product family `e3t_zv902` / ZV902. Unit serials and keys are omitted; use the
-commands below to read them from a live device.
+Product family `e3t_zv902` / ZV902. Use the commands below to read identity
+fields from a live device.
 
 ---
 
@@ -139,7 +139,7 @@ Vendor bulk: interfaces **3–7**, MPS 512. PC/Assistant DUML pipe =
 RNDIS has **no DHCP**. Observed addressing:
 
 - Templates in `dji_sys`: `192.168.%d.0/.1/.2`, `192.168.100.x`
-- Measured production RNDIS: device `usb0` = `192.168.2.1`, host static
+- Production RNDIS: device `usb0` typically `192.168.2.1`; set host static
   `192.168.2.2` (Windows may APIPA `169.254.x` until set)
 - Older Assistant convention also uses `192.168.60.1` / `.2`
 
@@ -809,7 +809,7 @@ Handler path: `none` → `rndis,mass_storage,bulk,acm` → `acm,adb`, fork
 `service.adb.tcp.port` is already `5555` from `init_usb2`. TCP ADB still
 needs `adbd` running (the enabler starts it; production config alone does
 not). RNDIS + TCP without the enabler: host static IP to device `usb0`
-(measured `192.168.2.1`), but adbd is not up until an `*adb*` config.
+(typically `192.168.2.1`), but adbd is not up until an `*adb*` config.
 
 Do **not** `setprop ctl.restart adbd` — that can drop the whole gadget
 (USB watchdog). Restore DUML with a hardware power cycle (§11). ADB does
@@ -847,15 +847,11 @@ On these kernels:
 The kallsyms tables **are** still in live kernel memory. Dumping RAM from
 the kernel load address and rebuilding the table is how the address is found.
 
-### 10.2 Known addresses (do not copy blindly to other builds)
+### 10.2 Addresses are per kernel build
 
-| Build / kernel | `selinux_state` phys | enforcing byte | Notes |
-|---|---|---|---|
-| incremental **18957** (`10.00.42.24`) | `0x017e6888` | `0x017e6889` | Verified on E3T unit |
-| incremental **29020** (`5.4.123-…-ab29020`) | `0x017b6648` | `0x017b6649` | Retail v01.00.1300-class |
-
-Using the other build’s constant on the wrong kernel typically reads as
-zero / nonsense — that is the tell that you must re-derive.
+Do not reuse a `selinux_state` physical address from another firmware.
+Wrong-kernel constants typically read as zero / nonsense — that is the
+tell that you must re-derive (§10.3–10.5).
 
 ### 10.3 Dump kernel memory
 
@@ -881,16 +877,11 @@ python kallsyms_from_dump.py kdump.bin --load-phys 0x80000 \
   --write syms.txt --grep selinux_state
 ```
 
-Example output shapes:
+Successful output looks like:
 
 ```
-# build 29020
-relative_base=0xffffffc010080000 num_syms=86569 …
-0xffffffc0117b6648 phys 0x017b6648 Bselinux_state
-
-# build 18957
-relative_base=0xffffffc010080000 num_syms=87302 …
-… phys 0x017e6888 … selinux_state
+relative_base=0xffffffc010080000 num_syms=…
+0xffffffc0…… phys 0x01…… Bselinux_state
 ```
 
 Also resolve `selinux_avc` and `selinux_ss` from the same symbol list — they
@@ -940,15 +931,6 @@ adb shell getenforce          # Permissive (when the shell can read it)
 adb shell '/sbin/busybox devmem <STATE_PHYS+1> 8 0x01'
 ```
 
-Worked examples:
-
-```sh
-# 18957
-adb shell '/sbin/busybox devmem 0x017e6889 8 0x00'
-# 29020
-adb shell '/sbin/busybox devmem 0x017b6649 8 0x00'
-```
-
 Notes:
 
 - A reboot restores enforcing (and clears ADB on production cmdline units).
@@ -967,7 +949,7 @@ Notes:
 4. Run `kallsyms_from_dump.py` → note `selinux_state` phys (§10.4).
 5. Confirm `kimage_voffset` and `selinux_avc` / `selinux_ss` pointers (§10.4–10.5).
 6. Read the status word; only then write the +1 byte (§10.6).
-7. Document the new pair `(incremental → phys)` next to §10.2.
+7. Keep a private note of `(incremental → phys)` for that firmware only.
 8. Delete `kdump.bin`.
 
 ---
@@ -1007,7 +989,7 @@ After reboot: ADB is off again on production units; re-send `07/64`.
 
 ## 12. Network services (RNDIS up)
 
-No DHCP. Set a static host address on the RNDIS adapter (measured pair:
+No DHCP. Set a static host address on the RNDIS adapter (typical pair:
 host `192.168.2.2` ↔ device `192.168.2.1`).
 
 | Port | Process | Purpose |
@@ -1091,8 +1073,8 @@ python duml_dial.py once 00 bc 2a 00 51 40
 # Restore DUML after ADB
 # → hardware power cycle off 5s, on
 
-# Permissive + sysrq (address per-kernel — §10; 18957 example)
-adb shell '/sbin/busybox devmem 0x017e6889 8 0x00'
+# Permissive + sysrq (STATE_PHYS+1 from §10 — never reuse across builds)
+adb shell '/sbin/busybox devmem <STATE_PHYS+1> 8 0x00'
 adb shell 'sync; echo b > /proc/sysrq-trigger'
 
 # Derive selinux_state on a new firmware

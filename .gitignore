@@ -1,11 +1,16 @@
 __pycache__/
 *.py[cod]
+*.egg-info/
+.eggs/
+dist/
+build/
 *.bin
 kdump.bin
 syms.txt
 .env
 .venv/
 venv/
+.pytest_cache/
 *.pcap
 .DS_Store
 Thumbs.db

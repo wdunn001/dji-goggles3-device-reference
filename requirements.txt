@@ -1,2 +1,2 @@
-pyusb>=1.2.1
-capstone>=5.0.0
+# Runtime deps (prefer: pip install -e ".[dev]" via scripts/setup.*)
+-e .

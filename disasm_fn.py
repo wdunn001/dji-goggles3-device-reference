@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Disassemble a kernel function out of the physical-memory dump (capstone, arm64).
 
-  python disasm_fn.py <dump.bin> <symbol> [--kallsyms kallsyms_ab29020.txt] [--max 400]
+  python disasm_fn.py <dump.bin> <symbol> --kallsyms syms.txt [--max 400]
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dump")
     ap.add_argument("symbol")
-    ap.add_argument("--kallsyms", default="kallsyms_ab29020.txt")
+    ap.add_argument("--kallsyms", default="syms.txt")
     ap.add_argument("--load-phys", default=hex(LOAD_PHYS))
     ap.add_argument("--text-virt", default=hex(TEXT_BASE_VIRT))
     ap.add_argument("--max", type=lambda x: int(x, 0), default=0x200)

@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dji-goggles3-device-reference"
+version = "0.1.0"
+description = "DJI Goggles 3 device reference and host DUML / kallsyms tools"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "wdunn001" }]
+dependencies = [
+  "pyusb>=1.2.1",
+  "capstone>=5.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=7.4",
+  "pytest-timeout>=2.2",
+]
+
+[project.scripts]
+duml-dial = "duml_dial:main"
+kallsyms-from-dump = "kallsyms_from_dump:main"
+disasm-fn = "disasm_fn:main"
+
+[tool.setuptools]
+py-modules = [
+  "duml_dial",
+  "usb0link",
+  "kallsyms_from_dump",
+  "disasm_fn",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = [
+  "device: needs a live DJI Goggles 3 on USB (2CA3:0020)",
+]
+timeout = 30
+filterwarnings = [
+  "ignore::DeprecationWarning",
+]
