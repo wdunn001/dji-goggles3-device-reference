@@ -954,36 +954,59 @@ Notes:
 
 ---
 
-## 11. How to reboot properly
+## 11. How to reboot properly (and get DUML back)
+
+ADB mode tears down the DUML bulk interfaces. A reboot (or full power
+cycle) runs `setup_usb.sh` again and restores the boot gadget
+(`rndis,mass_storage,bulk,acm`) so iface 4 / `duml_dial` work again.
 
 | Method | Works? | Notes |
 |---|---|---|
 | `adb reboot` | **No** | Init ignores it; boot_id unchanged |
 | `setprop sys.powerctl reboot` | **No** | Refused |
-| Hardware power button / unplug battery path | **Yes** | Preferred when ADB is up and you need DUML back |
-| `echo b > /proc/sysrq-trigger` | **Yes** | Needs SELinux permissive first (su domain blocks it while enforcing) |
+| Hardware power off ~5 s, on with USB | **Yes** | Always works; no SELinux step |
+| `echo b > /proc/sysrq-trigger` | **Yes** | Needs SELinux **permissive** first (§10); su cannot write sysrq while enforcing |
 
-Recommended flows:
+### 11.1 Software path: permissive → sysrq → DUML
 
-**Need DUML again after ADB:**
+With ADB already up (`acm,adb`):
+
+1. **Derive** `selinux_state` for *this* incremental (§10.3–10.5). Do not
+   reuse an address from another firmware.
+2. Confirm the status word at `STATE_PHYS` reads `0x01000100` while enforcing.
+3. **Permissive** — clear the flag byte at `STATE_PHYS+1`:
+
+   ```sh
+   adb shell '/sbin/busybox devmem <STATE_PHYS+1> 8 0x00'
+   adb shell 'cat /sys/fs/selinux/enforce'   # expect 0
+   ```
+
+4. **Reboot** (always `sync` first if you wrote persistent files):
+
+   ```sh
+   adb shell 'sync; echo b > /proc/sysrq-trigger'
+   ```
+
+   ADB drops immediately. Wait ~5–15 s.
+5. **Confirm boot gadget:** Windows shows RNDIS + mass storage + `MI03`–`MI07`
+   (libusb0), **no** “ADB Interface”. Then:
+
+   ```sh
+   python duml_dial.py hello
+   # expect GENERAL 0x01 ACK from glass 0xbc
+   ```
+
+6. ADB is off again on production units. Re-enable with `07/64` (§9) when needed.
+
+### 11.2 Hardware path (no permissive needed)
 
 1. Power the goggles fully off (~5 s).
 2. Power on with USB attached.
-3. Wait for boot gadget (`2CA3:0020` with bulk iface 4).
-4. Dial again.
+3. Wait for boot gadget (RNDIS + `MI04`, no ADB).
+4. `python duml_dial.py hello`
 
-**Clean reboot from an ADB shell (when permissive):**
-
-```
-# derive <ENFORCE_BYTE> per §10 — do not hard-code across firmwares
-adb shell '/sbin/busybox devmem <ENFORCE_BYTE> 8 0x00'
-adb shell 'sync; echo b > /proc/sysrq-trigger'
-```
-
-Always `sync` before intentional reboot if you wrote `/vendor` or other
-persistent files — unclean sysrq can leave zero-length files.
-
-After reboot: ADB is off again on production units; re-send `07/64`.
+Unclean sysrq without `sync` can leave zero-length files under `/vendor`
+or other writable mounts — prefer `sync` when you have been writing.
 
 ---
 
@@ -1070,16 +1093,16 @@ python duml_dial.py once 01 1b 2a 07 64 40
 python duml_dial.py once 00 bc 2a 00 01 40
 python duml_dial.py once 00 bc 2a 00 51 40
 
-# Restore DUML after ADB
-# → hardware power cycle off 5s, on
-
-# Permissive + sysrq (STATE_PHYS+1 from §10 — never reuse across builds)
+# Derive selinux_state (§10) then permissive + sysrq → DUML (§11.1)
+adb exec-out "dd if=/dev/mem bs=4096 skip=128 count=7728 2>/dev/null" > kdump.bin
+python kallsyms_from_dump.py kdump.bin --load-phys 0x80000 --write syms.txt --grep selinux_state
+# verify struct (§10.5), then:
 adb shell '/sbin/busybox devmem <STATE_PHYS+1> 8 0x00'
 adb shell 'sync; echo b > /proc/sysrq-trigger'
+# wait for RNDIS+MI04 (no ADB), then:
+python duml_dial.py hello
 
-# Derive selinux_state on a new firmware
-adb exec-out "dd if=/dev/mem bs=4096 skip=128 count=7728 2>/dev/null" > kdump.bin
-python kallsyms_from_dump.py kdump.bin --load-phys 0x80000 --grep selinux_state
+# Or hardware: power off ~5s, on with USB (§11.2)
 
 # RNDIS (production): host static 192.168.2.2, device usb0 192.168.2.1
 # unrd slot / env KV: unrd -i | unrd -s <key> <value>
